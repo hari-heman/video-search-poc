@@ -1,0 +1,23 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# recordings, derived media, vector store
+data/
+qdrant_data/
+
+*.log
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

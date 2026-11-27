@@ -1,0 +1,18 @@
+# <query> | <expected chunk stem>
+# Recording: News18 TN, 27 Nov 2026 14:48-14:54 IST, 11 chunks, all one story
+# (Thiruparankundram deepam contempt verdict) with near-identical visuals.
+# Every query below is a SPEECH-ONLY fact (not in on-screen text) per
+# spike/descriptions.md, so a hit must come through the audio part.
+# Chance Recall@1 = 1/11 = 0.09.
+
+# Tamil
+நீதிமன்ற அவமதிப்பு சட்டம் 1971 ஆம் ஆண்டு இயற்றப்பட்டது | 20261127_144838
+உச்சி பிள்ளையார் கோயிலில் தீபம் ஏற்றப்பட்டது | 20261127_145256
+மாவட்ட ஆட்சியர் சார்பில் மூத்த வழக்கறிஞர் உறுதி அளித்தார் | 20261127_145225
+அதிகாரிகளுக்கு சிறைத் தண்டனை வரை விதிக்கப்படலாம் | 20261127_145128
+
+# English
+Godavarman Thirumulpad case from 2006 cited as precedent | 20261127_144858
+Article 144 of the Constitution: all authorities must act in aid of the Supreme Court | 20261127_144929
+anchor asks what action can be taken for willful disobedience | 20261127_145058
+collector says he did not deliberately violate the order and took all measures | 20261127_145158

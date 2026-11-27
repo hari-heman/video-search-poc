@@ -1,0 +1,39 @@
+# Live TV semantic search POC config
+
+channel:
+  name: news18tn
+  # A YouTube live URL (resolved with yt-dlp -g) or a direct .m3u8 URL.
+  url: "https://www.youtube.com/@News18TamilNadu/live"
+  # yt-dlp format selector. Without a JS runtime YouTube live offers only
+  # separate video/audio HLS, so prefer 480p video + best audio, muxed by ffmpeg.
+  ytdlp_format: "bv*[height<=480]+ba/b[height<=480]/bv*+ba/b"
+
+capture:
+  chunk_sec: 30
+  url_refresh_sec: 19800   # re-resolve the HLS URL every 5.5 h (expires ~6 h)
+
+preprocess:
+  frames_per_chunk: 6
+  frame_width: 640
+  audio_bitrate: 64k
+  audio_rate: 16000
+
+embedding:
+  model: gemini-embedding-2
+  dims: 1536
+  query_prefix: "task: search result | query: "
+  max_retries: 6
+  min_interval_sec: 1.0     # simple client-side throttle between calls
+
+qdrant:
+  path: qdrant_data
+  collection: scenes
+
+paths:
+  chunks: data/chunks
+  derived: data/derived     # frames/, audio/, thumbs/ per chunk
+
+display_tz: Asia/Kolkata
+
+ask:
+  model: gemini-3.8-flash

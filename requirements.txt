@@ -1,0 +1,9 @@
+google-genai>=1.30
+qdrant-client>=1.12
+yt-dlp
+streamlit>=1.38
+dateparser>=1.2
+watchdog>=4.0
+pydantic>=2.6
+python-dotenv>=1.0
+pyyaml>=6.0
