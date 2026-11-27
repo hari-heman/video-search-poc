@@ -28,9 +28,15 @@ python -m spike.run_spike
 | Command | What |
 |---|---|
 | `python -m capture.recorder [--duration S]` | yt-dlp + ffmpeg 30 s chunks → `data/chunks/<channel>/` |
-| `python -m pipeline.worker [--once]` | preprocess → embed (fused/visual/audio) → Qdrant |
-| `streamlit run app/streamlit_app.py` | search UI |
+| `python -m pipeline.worker [--once]` | live: preprocess → embed (fused/visual/audio) → Qdrant |
+| `python -m search.cli "query" --when "12 o'clock" [--layer late]` | CLI search (meaning, time, or both) |
+| `streamlit run app/streamlit_app.py` | search UI: evidence clips start at the best hit; day timeline |
 | `python -m eval.run_eval` | Recall@1/5/10 per layer |
 
-Note: Qdrant local mode allows one process per storage folder, so stop the worker
-before opening the UI (MVP will move both behind one process or a Qdrant server).
+Run the recorder, the worker and the UI at the same time. Qdrant local mode locks
+its folder, so every operation opens and closes the client and retries while
+another process holds the lock (`pipeline/index.py`). Set `qdrant.url` in
+`config.yaml` to use a Qdrant server instead.
+
+Default search is **late fusion**: weighted cosine over the `audio` and `visual`
+vectors (see `spike/RESULTS.md`). The pipeline review is in `docs/RESEARCH.md`.

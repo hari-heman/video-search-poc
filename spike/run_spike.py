@@ -1,27 +1,37 @@
-"""Spike: is Tamil speech retrievable through the audio part of GE2?
+"""Spike: is Tamil speech retrievable through the audio part of GE2? (+ fusion ablation)
 
     python -m spike.run_spike --record 300   # record ~10 x 30 s chunks first
-    python -m spike.run_spike                # ingest existing chunks + run queries
+    python -m spike.run_spike                # ingest spike chunks + run queries
 
 Queries come from spike/queries.txt, one per line:
-    <query text> | <expected chunk stem, e.g. 20261127_143000>   (expected is optional)
-For each query and each layer (fused / visual / audio) it prints the top 3 and
-the rank of the expected chunk. A speech-only query that the `audio` and
-`fused` layers rank at 1 (and `visual` doesn't) is the evidence we need.
+    <query text> | <expected chunk stem, e.g. 20261127_143000>
+Only chunks named in queries.txt (plus their neighbours in the same recording)
+are scored, so the spike stays comparable while more recordings pile up.
 """
 from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from pathlib import Path
 
-from common import fmt_ts
 from pipeline import index
 from pipeline.embed import embed_query_text
 from pipeline.worker import run as ingest_all
 from search.search import semantic_search
 
 QUERIES = Path(__file__).with_name("queries.txt")
+
+# (label, layer, fusion kwargs)
+VARIANTS = [
+    ("audio", "audio", {}),
+    ("visual", "visual", {}),
+    ("fused", "fused", {}),
+    ("late rrf a.7/v.3", "late", {"method": "rrf", "weights": {"audio": 0.7, "visual": 0.3}}),
+    ("late rrf a.5/v.5", "late", {"method": "rrf", "weights": {"audio": 0.5, "visual": 0.5}}),
+    ("late score a.7/v.3", "late", {"method": "score", "weights": {"audio": 0.7, "visual": 0.3}}),
+    ("late score a.5/v.5", "late", {"method": "score", "weights": {"audio": 0.5, "visual": 0.5}}),
+]
 
 
 def load_queries() -> list[tuple[str, str | None]]:
@@ -35,42 +45,57 @@ def load_queries() -> list[tuple[str, str | None]]:
     return out
 
 
+def candidates() -> set[str]:
+    """The spike's chunk set = the chunks described in descriptions.md, so later
+    recordings in the same index don't change the spike numbers."""
+    text = QUERIES.with_name("descriptions.md").read_text(encoding="utf-8-sig")  # PowerShell adds a BOM
+    return {line[3:].strip() for line in text.splitlines() if line.startswith("## ")}
+
+
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    logging.basicConfig(level=logging.WARNING)
     ap = argparse.ArgumentParser()
     ap.add_argument("--record", type=float, metavar="SEC", help="record this many seconds first")
+    ap.add_argument("--no-ingest", action="store_true")
     ap.add_argument("--k", type=int, default=3)
     args = ap.parse_args()
 
     if args.record:
         from capture.recorder import record
         record(args.record)
+    if not args.no_ingest:
+        ingest_all(once=True)
 
-    ingest_all(once=True)
-    total = index.qdrant().count(index.collection()).count
-    print(f"\n{total} chunks indexed\n")
+    queries = load_queries()
+    expected_stems = [e for _, e in queries if e]
+    pool = candidates()
 
-    summary = []
-    for q, expected in load_queries():
+    ranks: dict[str, list[int | None]] = {label: [] for label, _, _ in VARIANTS}
+    for q, expected in queries:
         vec = embed_query_text(q)  # one embedding reused across layers
         print(f"Q: {q}" + (f"   [expected {expected}]" if expected else ""))
-        ranks = {}
-        for layer in index.LAYERS:
-            hits = semantic_search(q, layer=layer, k=total, vector=vec)
+        for label, layer, kw in VARIANTS:
+            hits = semantic_search(q, layer=layer, k=1000, vector=vec, **kw)
+            hits = [h for h in hits if Path(h.chunk_path).stem in pool]
             stems = [Path(h.chunk_path).stem for h in hits]
             rank = stems.index(expected) + 1 if expected in stems else None
-            ranks[layer] = rank
-            top = "  ".join(f"{Path(h.chunk_path).stem}({h.score:.3f})" for h in hits[:args.k])
-            print(f"  {layer:<6} rank={rank or '-':<3} {top}")
-        print(f"  (top fused hit at {fmt_ts(semantic_search(q, k=1, vector=vec)[0].start_ts)})\n")
-        summary.append((q, ranks))
+            ranks[label].append(rank)
+            top = "  ".join(f"{Path(h.chunk_path).stem[-6:]}({h.score:.3f})" for h in hits[:args.k])
+            print(f"  {label:<19} rank={rank or '-':<3} {top}")
+        print()
 
-    labelled = [r for _, r in summary if any(v for v in r.values())]
-    if labelled:
-        print("Recall@1 over labelled queries:")
-        for layer in index.LAYERS:
-            r1 = sum(1 for r in labelled if r[layer] == 1) / len(labelled)
-            print(f"  {layer:<6} {r1:.2f}  ({len(labelled)} queries)")
+    n = len(expected_stems)
+    if n:
+        print(f"Recall over {n} labelled queries ({len(stems)} candidate chunks):")
+        print(f"  {'variant':<19} R@1   R@3   MRR")
+        for label, _, _ in VARIANTS:
+            rs = ranks[label]
+            r1 = sum(r == 1 for r in rs) / n
+            r3 = sum(bool(r) and r <= 3 for r in rs) / n
+            mrr = sum(1 / r for r in rs if r) / n
+            print(f"  {label:<19} {r1:.2f}  {r3:.2f}  {mrr:.2f}")
 
 
 if __name__ == "__main__":

@@ -33,6 +33,13 @@ paths:
   chunks: data/chunks
   derived: data/derived     # frames/, audio/, thumbs/ per chunk
 
+search:
+  fusion:
+    method: score          # score (weighted cosine) | rrf; spike: score 0.75 R@1, rrf 0.38
+    weights: {audio: 0.7, visual: 0.3}
+    rrf_k: 60
+    depth: 1000            # candidates per layer before fusing (~8 h of 30 s chunks)
+
 display_tz: Asia/Kolkata
 
 ask:

@@ -1,45 +1,87 @@
-"""Streamlit UI (MVP, Sat 28 Nov). Run from the repo root:
+"""Streamlit UI. Run from the repo root:
 
     streamlit run app/streamlit_app.py
 """
 from __future__ import annotations
 
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import streamlit as st  # noqa: E402
 
-from common import fmt_ts  # noqa: E402
-from pipeline.index import LAYERS  # noqa: E402
-from search.search import semantic_search, time_query  # noqa: E402
-from search.timeparse import parse_window  # noqa: E402
+from common import cfg, fmt_ts  # noqa: E402
+from pipeline import index  # noqa: E402
+from search.evidence import clip_for  # noqa: E402
+from search.search import SEARCH_LAYERS, merge_intervals, search, time_query  # noqa: E402
 
+TZ = ZoneInfo(cfg().get("display_tz", "Asia/Kolkata"))
 st.set_page_config(page_title="Live TV search", layout="wide")
-st.title("Live TV semantic search")
 
-c1, c2, c3 = st.columns([3, 2, 1])
-query = c1.text_input("What to find (Tamil or English)", placeholder="மழை நிவாரணம் / rain relief")
-when = c2.text_input("When (optional)", placeholder="12 o'clock, yesterday evening")
-layer = c3.selectbox("Layer", LAYERS)
 
-window = parse_window(when) if when.strip() else None
-if when.strip() and window is None:
-    st.warning(f"Couldn't parse time: {when!r}")
-if window:
-    st.caption(f"Window: {fmt_ts(window[0])} → {fmt_ts(window[1])}")
+def hhmmss(ts: float) -> str:
+    return datetime.fromtimestamp(ts, TZ).strftime("%H:%M:%S")
 
-hits = []
-if query.strip():
-    hits = semantic_search(query, layer=layer, k=10, window=window)
-elif window:
-    hits = time_query(window)
 
-for h in hits:
-    with st.container(border=True):
-        a, b = st.columns([1, 2])
-        a.image(str(ROOT / h.thumb_path))
-        a.markdown(f"**{fmt_ts(h.start_ts)}**  \n{h.channel} · score {h.score:.3f}")
-        b.video(str(ROOT / h.chunk_path), start_time=0)
+def show_evidence(evs, scored: bool) -> None:
+    for ev in evs:
+        best = max(ev.hits, key=lambda h: h.score) if scored else ev.hits[0]
+        chunks = sorted(ev.hits, key=lambda h: h.start_ts)
+        offset = sum(h.end_ts - h.start_ts for h in chunks[:chunks.index(best)])  # in the concat clip
+        with st.container(border=True):
+            a, b = st.columns([1, 2])
+            a.image(str(ROOT / best.thumb_path))
+            dur = ev.end_ts - ev.start_ts
+            a.markdown(f"**{fmt_ts(best.start_ts)}**  \ninterval {hhmmss(ev.start_ts)}–{hhmmss(ev.end_ts)} "
+                       f"({dur:.0f} s, {len(ev.hits)} chunk{'s' * (len(ev.hits) > 1)})  \n{ev.channel}"
+                       + (f" · score {ev.score:.4f}" if scored else ""))
+            if scored and best.parts:
+                a.caption(" · ".join(f"{k} {v:.3f}" for k, v in best.parts.items()))
+            b.video(str(clip_for(ev)), start_time=int(offset))
+
+
+st.title("Live TV search")
+try:
+    st.caption(f"{index.count()} chunks indexed · times in {TZ.key}")
+except Exception as e:  # noqa: BLE001
+    st.error(f"Index unavailable: {e}")
+    st.stop()
+
+tab_search, tab_timeline = st.tabs(["Search", "Timeline"])
+
+with tab_search:
+    c1, c2, c3, c4 = st.columns([4, 3, 1, 1])
+    query = c1.text_input("What (Tamil or English)", placeholder="மழை நிவாரணம் / court verdict on temple lamp")
+    when = c2.text_input("When (optional)", placeholder="12 o'clock · yesterday evening · 2:30 pm")
+    layer = c3.selectbox("Layer", SEARCH_LAYERS)
+    k = c4.number_input("Top k", 1, 50, 10)
+
+    if query.strip() or when.strip():
+        hits, window = search(query, when, layer=layer, k=int(k))
+        if when.strip() and window is None:
+            st.warning(f"Couldn't parse the time {when!r}")
+        elif window:
+            st.caption(f"Window: {fmt_ts(window[0])} → {fmt_ts(window[1])}")
+        if not hits:
+            st.info("No results.")
+        evs = merge_intervals(hits) if query.strip() else merge_intervals(hits, gap_sec=1e9)
+        show_evidence(evs, scored=bool(query.strip()))
+
+with tab_timeline:
+    day = st.date_input("Day", datetime.now(TZ).date())
+    start = datetime(day.year, day.month, day.day, tzinfo=TZ)
+    hits = time_query((start.timestamp(), (start + timedelta(days=1)).timestamp()))
+    if not hits:
+        st.info("Nothing recorded that day.")
+    by_hour: dict[int, list] = {}
+    for h in hits:
+        by_hour.setdefault(datetime.fromtimestamp(h.start_ts, TZ).hour, []).append(h)
+    for hour, hs in sorted(by_hour.items()):
+        with st.expander(f"{hour:02d}:00 – {len(hs)} chunks ({len(hs) * 30 // 60} min)"):
+            cols = st.columns(6)
+            for i, h in enumerate(hs):
+                cols[i % 6].image(str(ROOT / h.thumb_path), caption=hhmmss(h.start_ts))

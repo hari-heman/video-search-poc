@@ -32,6 +32,23 @@ Full per-query output: [results.txt](results.txt).
 - **Search `audio` and `visual` separately, then combine the rankings** (reciprocal rank fusion or a weighted score). This replaces using `fused` as the default. Keep `fused` stored for the ablation.
 - **The `text` (transcript) fallback isn't needed for retrieval now.** Keep it as the planned ablation for the evaluation (PLAN §7).
 
+## Follow-up: late fusion (same 8 queries, re-indexed)
+
+| Variant | R@1 | R@3 | MRR |
+|---|---|---|---|
+| `audio` | **0.88** | 0.88 | **0.91** |
+| late, weighted score, audio 0.7 / visual 0.3 | 0.75 | 0.88 | 0.84 |
+| late, weighted score, 0.5 / 0.5 | 0.62 | 0.75 | 0.74 |
+| late, RRF, 0.7 / 0.3 | 0.38 | 0.88 | 0.63 |
+| `fused` (early) | 0.38 | 0.75 | 0.56 |
+| `visual` | 0.00 | 0.38 | 0.23 |
+
+Full output: [results_fusion.txt](results_fusion.txt). Re-embedding reproduced the audio numbers exactly.
+
+- **Weighted-score late fusion (0.7/0.3) is the default.** It keeps most of the audio accuracy while still letting visual evidence count.
+- **RRF does poorly here.** It turns cosine scores into ranks, so the visual ranking gets a full vote even when its scores are flat and meaningless (all chunks look the same).
+- **Pure audio still wins on this set.** That's by construction: every query is speech-only. The weights should be tuned on the mixed 30-query evaluation, which has visual-only queries too, not on these 8.
+
 ## Caveats
 
 - 8 queries, one story, one channel. The 30-query evaluation will tell whether this holds up.

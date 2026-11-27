@@ -155,6 +155,16 @@ video-search-poc/
 
 Deployment, auth, multi-user access, retention policies, several simultaneous channels (the design supports them through the `channel` field but they won't be tested), and fine-tuning.
 
+## 9a. Revisions (Fri 27 Nov, after the spike and pipeline review)
+
+- **Spike passed:** the `audio` layer gets Tamil speech-only Recall@1 0.88; `fused` gets 0.38 ([spike/RESULTS.md](spike/RESULTS.md)).
+- **Default search is now late fusion:** `audio` and `visual` are searched separately and combined by weighted cosine (0.7/0.3). This replaces the early-fused `fused` vector, which is still stored for the ablation.
+- **Source time comes from chunk mtime.** The time a chunk finishes writing tracks the live edge; filenames are only IDs.
+- **Planned additions** from [docs/RESEARCH.md](docs/RESEARCH.md):
+  1. A per-chunk text artifact from Gemini Flash (Tamil transcript, on-screen text, summary), stored as a `text` vector and a sparse BM25 vector.
+  2. A reranker over the top 20 (bge-reranker-v2-m3 or Gemini Flash).
+  3. The evaluation compares audio + visual against audio + visual + text + rerank.
+
 ## 10. References
 
 - VideoDB paper: https://arxiv.org/abs/2608.08075 · benchmark repo: https://github.com/video-db/search-over-the-visual-world

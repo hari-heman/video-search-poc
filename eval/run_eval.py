@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from pipeline.embed import embed_query_text
-from pipeline.index import LAYERS
+from search.search import SEARCH_LAYERS as LAYERS
 from search.search import semantic_search
 
 QUERIES = Path(__file__).with_name("queries.jsonl")

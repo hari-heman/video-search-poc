@@ -27,7 +27,7 @@ def parse_window(expr: str, now: datetime | None = None) -> tuple[float, float] 
     tz = _tz()
     now = now or datetime.now(tz)
     text = expr.lower().strip()
-    bare_hour = bool(re.search(r"o'?\s?clock", text) or re.fullmatch(r"(at\s+)?\d{1,2}\s*(am|pm)?", text))
+    bare_hour = bool(re.search(r"o'?\s?clock", text) or re.fullmatch(r"((at|around|about)\s+)?\d{1,2}\s*(am|pm)?", text))
 
     for word, (h0, h1) in PARTS_OF_DAY.items():
         if word in text:
@@ -37,7 +37,9 @@ def parse_window(expr: str, now: datetime | None = None) -> tuple[float, float] 
             start = datetime(day.year, day.month, day.day, tzinfo=tz) + timedelta(hours=h0)
             return start.timestamp(), (start + timedelta(hours=h1 - h0)).timestamp()
 
-    text = re.sub(r"\bo'?\s?clock\b", ":00", text)
+    text = re.sub(r"^(at|around|about)\s+", "", text)
+    text = re.sub(r"(\d{1,2})\s*o'?\s?clock", r"\1:00", text)       # "12 o'clock" -> "12:00"
+    text = re.sub(r"^(\d{1,2})$", r"\1:00", text)                    # "15" -> "15:00"
     dt = dateparser.parse(text, settings={
         "TIMEZONE": str(tz), "RETURN_AS_TIMEZONE_AWARE": True,
         "RELATIVE_BASE": now.replace(tzinfo=None), "PREFER_DATES_FROM": "past",
