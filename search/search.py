@@ -149,26 +149,46 @@ def text_payloads(ids: list[str]) -> dict[str, dict]:
 
 def merge_intervals(hits: list[Hit], gap_sec: float = 5.0) -> list[Evidence]:
     """Merge hits that touch or overlap in source time into evidence intervals,
-    ranked by their best hit."""
+    ranked by the position of their best hit in `hits` (which keeps rerank order)."""
+    pos = {h.key: i for i, h in enumerate(hits)}
+    min_rr = cfg()["search"]["rerank"].get("merge_min_score", 7)
+
+    def strong(h: Hit) -> bool:  # reranked hits only merge when both sides are clearly relevant
+        return "rerank" not in h.parts or h.parts["rerank"] >= min_rr
+
     out: list[Evidence] = []
     for h in sorted(hits, key=lambda h: (h.channel, h.start_ts)):
         last = out[-1] if out else None
-        if last and last.channel == h.channel and h.start_ts <= last.end_ts + gap_sec:
+        if (last and last.channel == h.channel and h.start_ts <= last.end_ts + gap_sec
+                and strong(h) and strong(last.hits[-1])):
             last.end_ts = max(last.end_ts, h.end_ts)
             last.score = max(last.score, h.score)
             last.hits.append(h)
         else:
             out.append(Evidence(h.channel, h.start_ts, h.end_ts, h.score, [h]))
-    return sorted(out, key=lambda e: -e.score)
+    return sorted(out, key=lambda e: min(pos[h.key] for h in e.hits))
+
+
+def rerank_hits(query: str, hits: list[Hit]) -> tuple[list[Hit], dict]:
+    from search.rerank import rerank
+    n = cfg()["search"]["rerank"]["top_n"]
+    return rerank(query, hits, text_payloads([h.id for h in hits[:n]]))
 
 
 def search(query: str = "", when: str = "", channel: str | None = None,
-           layer: str = "hybrid", k: int = 10) -> tuple[list[Hit], tuple[float, float] | None]:
+           layer: str = "hybrid", k: int = 10,
+           rerank: bool | None = None) -> tuple[list[Hit], tuple[float, float] | None]:
     """One entry point for the three query kinds:
-    meaning only, time only ("12 o'clock"), or both ("rain coverage yesterday evening")."""
+    meaning only, time only ("12 o'clock"), or both ("rain coverage yesterday evening").
+    With rerank, the top `search.rerank.top_n` fused hits are re-scored before cutting to k."""
     window = parse_window(when) if when.strip() else None
     if query.strip():
-        return semantic_search(query, layer=layer, k=k, window=window, channel=channel), window
+        rerank = cfg()["search"]["rerank"]["enabled"] if rerank is None else rerank
+        n = max(k, cfg()["search"]["rerank"]["top_n"]) if rerank else k
+        hits = semantic_search(query, layer=layer, k=n, window=window, channel=channel)
+        if rerank:
+            hits, _ = rerank_hits(query, hits)
+        return hits[:k], window
     if window:
         return time_query(window, channel), window
     return [], None

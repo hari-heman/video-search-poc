@@ -165,6 +165,7 @@ Deployment, auth, multi-user access, retention policies, several simultaneous ch
   2. A reranker over the top 20 (bge-reranker-v2-m3 or Gemini Flash).
   3. The evaluation compares audio + visual against audio + visual + text + rerank.
 - **Text layer built (27 Nov).** `scene_text` collection with a `text` vector and a `kw` keyword vector. Default search is now `hybrid`. On the spike, audio + text reaches R@1 0.88 and R@3 1.00. It costs about $0.39 per stream-hour.
+- **Reranker built (27 Nov).** Gemini Flash scores the top 20 using each chunk's text artifact. On the spike, R@1 goes to 1.00, at about 4.6 s and $0.0035 per search. Treat that as an upper bound, since Flash produced the queries, the artifacts and the rerank. It's on by default and can be toggled. bge-reranker-v2-m3 (a local model, about 2.3 GB to download) is still an option for the evaluation.
 
 ## 10. References
 

@@ -22,9 +22,10 @@ def main() -> None:
     ap.add_argument("--channel")
     ap.add_argument("--layer", default="hybrid", choices=SEARCH_LAYERS)
     ap.add_argument("-k", type=int, default=10)
+    ap.add_argument("--no-rerank", action="store_true")
     a = ap.parse_args()
 
-    hits, window = search(a.query, a.when, a.channel, a.layer, a.k)
+    hits, window = search(a.query, a.when, a.channel, a.layer, a.k, rerank=False if a.no_rerank else None)
     if window:
         print(f"window: {fmt_ts(window[0])} -> {fmt_ts(window[1])}")
     if not hits:

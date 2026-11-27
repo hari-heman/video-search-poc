@@ -69,6 +69,22 @@ Full output: [results_text.txt](results_text.txt).
 - **Transcript quality is good even at low resolution:** a faithful Tamil transcript, the full ticker text and correct entities, about 2.9k input and 0.3k output tokens per chunk. At $0.75 per 1M input tokens and $3.75 per 1M output tokens, that's about **$0.003 per chunk, or $0.39 per stream-hour**. The input price doubles on 1 Jan 2027, which brings it to about $0.65 per hour.
 - **The text numbers are flattering.** The queries were written from Gemini Flash summaries of the same clips, and the text layer comes from the same model family. Only the hand-labelled 30-query evaluation will tell whether text beats audio, and what the hybrid weights should be.
 
+## Follow-up: reranker (`search/rerank.py`)
+
+The top 20 fused hits go to one Gemini 3.8 Flash call (low thinking). It scores each candidate 0–10 against the query, reading the candidate's summary, on-screen text and Tamil transcript. Results are ordered by rerank score, with ties broken by the fused score.
+
+| Variant | R@1 | R@3 | MRR |
+|---|---|---|---|
+| `hybrid` + rerank | **1.00** | 1.00 | 1.00 |
+| `audio` + rerank | **1.00** | 1.00 | 1.00 |
+| `hybrid` (no rerank) | 0.75 | 0.88 | 0.84 |
+
+Full output: [results_rerank.txt](results_rerank.txt).
+
+- **The hardest query is fixed.** "Collector says he did not deliberately violate the order" went from rank 5 to rank 1, with the right chunk scored 10 and the next best 5.
+- **Cost:** about 3.5k input and 0.25k output tokens per query, roughly **$0.0035 per search**, with a **median latency of 4.6 s**. Searching without rerank (the checkbox, or `--no-rerank`) skips the call.
+- **8/8 is an upper bound, not a result.** The queries, the text artifacts and the reranker all come from Gemini Flash, so this measures how consistent Flash is with itself. The hand-labelled 30-query evaluation is the real test.
+
 ## Caveats
 
 - 8 queries, one story, one channel. The 30-query evaluation will tell whether this holds up.

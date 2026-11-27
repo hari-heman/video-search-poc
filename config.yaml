@@ -49,6 +49,15 @@ search:
   hybrid:                  # layer "hybrid": late fusion incl. the text layer
     weights: {audio: 0.5, visual: 0.1, text: 0.4}   # provisional; tune on the 30-query eval
     kw_boost: 0.05         # + kw_boost * (keyword score / best keyword score)
+  rerank:
+    enabled: true          # default for UI/CLI; --no-rerank / checkbox turns it off
+    backend: gemini
+    model: gemini-3.8-flash
+    thinking_level: LOW
+    top_n: 20
+    max_chars_transcript: 700
+    max_chars_onscreen: 300
+    merge_min_score: 7     # reranked neighbours join an evidence interval only if both score >= this
 
 display_tz: Asia/Kolkata
 

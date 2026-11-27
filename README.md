@@ -43,5 +43,6 @@ small boost from keyword matches. The text layer (`python -m pipeline.textlayer`
 it) is one Gemini Flash call per chunk returning the Tamil transcript, on-screen text,
 an English summary and entities. It is stored in the `scene_text` collection, which
 shares point IDs with `scenes`. Other layers: `late` (audio + visual), `audio`,
-`visual`, `fused`, `text`, `kw`. Results are in `spike/RESULTS.md`; the pipeline
+`visual`, `fused`, `text`, `kw`. By default the top 20 are **reranked** by one Gemini
+Flash call (about 4–5 s per search). Turn it off with the UI checkbox or `--no-rerank`. Results are in `spike/RESULTS.md`; the pipeline
 review is in `docs/RESEARCH.md`.

@@ -30,7 +30,7 @@ def hhmmss(ts: float) -> str:
 def show_evidence(evs, scored: bool) -> None:
     texts = text_payloads([h.id for ev in evs for h in ev.hits])
     for ev in evs:
-        best = max(ev.hits, key=lambda h: h.score) if scored else ev.hits[0]
+        best = max(ev.hits, key=lambda h: (h.parts.get("rerank", -1), h.score)) if scored else ev.hits[0]
         chunks = sorted(ev.hits, key=lambda h: h.start_ts)
         offset = sum(h.end_ts - h.start_ts for h in chunks[:chunks.index(best)])  # in the concat clip
         with st.container(border=True):
@@ -61,14 +61,15 @@ except Exception as e:  # noqa: BLE001
 tab_search, tab_timeline = st.tabs(["Search", "Timeline"])
 
 with tab_search:
-    c1, c2, c3, c4 = st.columns([4, 3, 1, 1])
+    c1, c2, c3, c4, c5 = st.columns([4, 3, 1, 1, 1])
     query = c1.text_input("What (Tamil or English)", placeholder="மழை நிவாரணம் / court verdict on temple lamp")
     when = c2.text_input("When (optional)", placeholder="12 o'clock · yesterday evening · 2:30 pm")
     layer = c3.selectbox("Layer", SEARCH_LAYERS)
     k = c4.number_input("Top k", 1, 50, 10)
+    use_rerank = c5.checkbox("Rerank", value=bool(cfg()["search"]["rerank"]["enabled"]))
 
     if query.strip() or when.strip():
-        hits, window = search(query, when, layer=layer, k=int(k))
+        hits, window = search(query, when, layer=layer, k=int(k), rerank=use_rerank)
         if when.strip() and window is None:
             st.warning(f"Couldn't parse the time {when!r}")
         elif window:
