@@ -85,6 +85,23 @@ Full output: [results_rerank.txt](results_rerank.txt).
 - **Cost:** about 3.5k input and 0.25k output tokens per query, roughly **$0.0035 per search**, with a **median latency of 4.6 s**. Searching without rerank (the checkbox, or `--no-rerank`) skips the call.
 - **8/8 is an upper bound, not a result.** The queries, the text artifacts and the reranker all come from Gemini Flash, so this measures how consistent Flash is with itself. The hand-labelled 30-query evaluation is the real test.
 
+## Follow-up: search by image, audio or video clip (`search/media.py`)
+
+Query files are normalised like the chunks: an image becomes one 640 px JPEG searched on `visual`; audio becomes the first 30 s as mono 16 kHz MP3 searched on `audio`; a video clip goes through `preprocess()` (6 frames plus MP3), and its two layers are combined with the late-fusion weights. There's no rerank, because the reranker needs a text query.
+
+Test: "find where this aired". 12 chunks spread over the 2 h recording, each query cut from one chunk at offsets that differ from the indexed samples, ranked against all 251 chunks.
+
+| Query | R@1 | R@5 |
+|---|---|---|
+| 20 s video clip (5–25 s) | **0.92** | **1.00** |
+| 10 s audio (18–28 s) | 0.75 | 0.75 |
+| 10 s audio (10–20 s) | 0.50 | 0.75 |
+| single frame (at 2 s) | 0.17 | 0.50 |
+
+- **A short broadcast clip finds where it aired.** The one miss (rank 5) is a clip from a long, repetitive event.
+- **Audio misses fall on music and crowd noise.** Over an hour of the recording is one event (Vijay honouring students), and a 10 s query with no speech matches other chunks with the same music.
+- **A single frame finds similar scenes, not the exact moment.** Near-identical event shots recur throughout the hour, and each chunk's `visual` vector aggregates 6 frames. That's expected from semantic embeddings, which are not fingerprinting. Use images for "scenes like this" queries.
+
 ## Caveats
 
 - 8 queries, one story, one channel. The 30-query evaluation will tell whether this holds up.

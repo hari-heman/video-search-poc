@@ -77,6 +77,7 @@ def embed_query_text(text: str) -> list[float]:
     return _embed([types.Part.from_text(text=cfg()["embedding"]["query_prefix"] + text)])
 
 
-def embed_query_file(p: Path, mime: str) -> list[float]:
-    """Image/audio query (stretch: search by other media)."""
-    return _embed([_file_part(p, mime)])
+def embed_query_files(paths: list[Path], mime: str) -> list[float]:
+    """Image/audio query (search by other media). Several files aggregate into one
+    vector, the same way a chunk's 6 frames make its `visual` vector."""
+    return _embed([_file_part(p, mime) for p in paths])

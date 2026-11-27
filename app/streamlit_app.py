@@ -17,7 +17,9 @@ import streamlit as st  # noqa: E402
 from common import cfg, fmt_ts  # noqa: E402
 from pipeline import index  # noqa: E402
 from search.evidence import clip_for  # noqa: E402
+from search.media import MEDIA_EXT, media_search, modality, save_upload  # noqa: E402
 from search.search import SEARCH_LAYERS, merge_intervals, search, text_payloads, time_query  # noqa: E402
+from search.timeparse import parse_window  # noqa: E402
 
 TZ = ZoneInfo(cfg().get("display_tz", "Asia/Kolkata"))
 st.set_page_config(page_title="Live TV search", layout="wide")
@@ -67,8 +69,34 @@ with tab_search:
     layer = c3.selectbox("Layer", SEARCH_LAYERS)
     k = c4.number_input("Top k", 1, 50, 10)
     use_rerank = c5.checkbox("Rerank", value=bool(cfg()["search"]["rerank"]["enabled"]))
+    up = st.file_uploader("…or search by an image, audio or video clip (replaces the text query; "
+                          "a 20–30 s clip of a broadcast finds where it aired)", type=MEDIA_EXT)
 
-    if query.strip() or when.strip():
+    if up is not None:
+        src = save_upload(up.name, up.getvalue())
+        kind = modality(src)
+        m1, m2 = st.columns([1, 2])
+        if kind == "image":
+            m1.image(str(src))
+        elif kind == "audio":
+            m1.audio(str(src))
+        else:
+            m1.video(str(src))
+        side = m2.radio("Match on", ["visual + audio", "visual", "audio"], horizontal=True) \
+            if kind == "video" else None
+        window = parse_window(when) if when.strip() else None
+        if when.strip() and window is None:
+            st.warning(f"Couldn't parse the time {when!r}")
+        with st.spinner("Embedding the query file…"):
+            hits, used = media_search(src, int(k), window,
+                                      layer=None if side in (None, "visual + audio") else side)
+        m2.caption(f"{kind} query · layers: {', '.join(used)} · no rerank (needs a text query)"
+                   + (f" · window {fmt_ts(window[0])} → {fmt_ts(window[1])}" if window else ""))
+        if not hits:
+            st.info("No results.")
+        show_evidence(merge_intervals(hits), scored=True)
+
+    elif query.strip() or when.strip():
         hits, window = search(query, when, layer=layer, k=int(k), rerank=use_rerank)
         if when.strip() and window is None:
             st.warning(f"Couldn't parse the time {when!r}")
