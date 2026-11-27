@@ -17,7 +17,7 @@ import streamlit as st  # noqa: E402
 from common import cfg, fmt_ts  # noqa: E402
 from pipeline import index  # noqa: E402
 from search.evidence import clip_for  # noqa: E402
-from search.search import SEARCH_LAYERS, merge_intervals, search, time_query  # noqa: E402
+from search.search import SEARCH_LAYERS, merge_intervals, search, text_payloads, time_query  # noqa: E402
 
 TZ = ZoneInfo(cfg().get("display_tz", "Asia/Kolkata"))
 st.set_page_config(page_title="Live TV search", layout="wide")
@@ -28,6 +28,7 @@ def hhmmss(ts: float) -> str:
 
 
 def show_evidence(evs, scored: bool) -> None:
+    texts = text_payloads([h.id for ev in evs for h in ev.hits])
     for ev in evs:
         best = max(ev.hits, key=lambda h: h.score) if scored else ev.hits[0]
         chunks = sorted(ev.hits, key=lambda h: h.start_ts)
@@ -42,6 +43,12 @@ def show_evidence(evs, scored: bool) -> None:
             if scored and best.parts:
                 a.caption(" · ".join(f"{k} {v:.3f}" for k, v in best.parts.items()))
             b.video(str(clip_for(ev)), start_time=int(offset))
+            t = texts.get(best.id)
+            if t:
+                b.markdown(f"_{t['summary_en']}_")
+                with b.expander("On screen · transcript"):
+                    st.caption(t["onscreen_text"])
+                    st.write(t["transcript_ta"])
 
 
 st.title("Live TV search")

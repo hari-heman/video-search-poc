@@ -31,6 +31,10 @@ VARIANTS = [
     ("late rrf a.5/v.5", "late", {"method": "rrf", "weights": {"audio": 0.5, "visual": 0.5}}),
     ("late score a.7/v.3", "late", {"method": "score", "weights": {"audio": 0.7, "visual": 0.3}}),
     ("late score a.5/v.5", "late", {"method": "score", "weights": {"audio": 0.5, "visual": 0.5}}),
+    ("text", "text", {}),
+    ("kw", "kw", {}),
+    ("late a.5/t.5", "late", {"method": "score", "weights": {"audio": 0.5, "text": 0.5}}),
+    ("hybrid", "hybrid", {}),
 ]
 
 

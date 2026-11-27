@@ -33,12 +33,22 @@ paths:
   chunks: data/chunks
   derived: data/derived     # frames/, audio/, thumbs/ per chunk
 
+text_layer:
+  enabled: true             # worker also runs the text layer for new chunks
+  model: gemini-3.8-flash
+  media_resolution: MEDIA_RESOLUTION_LOW   # tickers still OCR fine at LOW (checked 27 Nov)
+  thinking_level: LOW                      # MINIMAL is rejected by gemini-3.8-flash
+  collection: scene_text
+
 search:
   fusion:
     method: score          # score (weighted cosine) | rrf; spike: score 0.75 R@1, rrf 0.38
     weights: {audio: 0.7, visual: 0.3}
     rrf_k: 60
     depth: 1000            # candidates per layer before fusing (~8 h of 30 s chunks)
+  hybrid:                  # layer "hybrid": late fusion incl. the text layer
+    weights: {audio: 0.5, visual: 0.1, text: 0.4}   # provisional; tune on the 30-query eval
+    kw_boost: 0.05         # + kw_boost * (keyword score / best keyword score)
 
 display_tz: Asia/Kolkata
 

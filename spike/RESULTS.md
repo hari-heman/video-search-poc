@@ -49,6 +49,26 @@ Full output: [results_fusion.txt](results_fusion.txt). Re-embedding reproduced t
 - **RRF does poorly here.** It turns cosine scores into ranks, so the visual ranking gets a full vote even when its scores are flat and meaningless (all chunks look the same).
 - **Pure audio still wins on this set.** That's by construction: every query is speech-only. The weights should be tuned on the mixed 30-query evaluation, which has visual-only queries too, not on these 8.
 
+## Follow-up: text-artifact layer (`pipeline/textlayer.py`)
+
+One Gemini 3.8 Flash call per chunk (video at low resolution, low thinking) returns the Tamil transcript, on-screen text, an English summary and named entities. These are indexed in `scene_text`, which shares point IDs with `scenes`, as a dense `text` vector (GE2) and a sparse keyword vector `kw` (words plus Tamil 4-character pieces, IDF-weighted).
+
+| Variant | R@1 | R@3 | MRR |
+|---|---|---|---|
+| audio 0.5 + text 0.5 (late) | **0.88** | **1.00** | **0.94** |
+| `audio` | 0.88 | 0.88 | 0.91 |
+| `text` | 0.75 | 1.00 | 0.85 |
+| `kw` | 0.75 | 0.88 | 0.81 |
+| `hybrid` (audio 0.5 / visual 0.1 / text 0.4 + keyword boost) | 0.75 | 0.88 | 0.84 |
+| late audio 0.7 / visual 0.3 | 0.75 | 0.88 | 0.84 |
+
+Full output: [results_text.txt](results_text.txt).
+
+- **Combining audio and text fixes every remaining miss** (Recall@3 = 1.00). Where one layer ranks a chunk second, the other usually has it first.
+- **Keyword search alone gets exact names** (Godavarman, Article 144, உச்சிப்பிள்ளையார்), with large score gaps. It misses paraphrased queries.
+- **Transcript quality is good even at low resolution:** a faithful Tamil transcript, the full ticker text and correct entities, about 2.9k input and 0.3k output tokens per chunk. At $0.75 per 1M input tokens and $3.75 per 1M output tokens, that's about **$0.003 per chunk, or $0.39 per stream-hour**. The input price doubles on 1 Jan 2027, which brings it to about $0.65 per hour.
+- **The text numbers are flattering.** The queries were written from Gemini Flash summaries of the same clips, and the text layer comes from the same model family. Only the hand-labelled 30-query evaluation will tell whether text beats audio, and what the hybrid weights should be.
+
 ## Caveats
 
 - 8 queries, one story, one channel. The 30-query evaluation will tell whether this holds up.

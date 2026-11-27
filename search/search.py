@@ -15,7 +15,8 @@ from pipeline import index
 from pipeline.embed import embed_query_text
 from search.timeparse import parse_window
 
-SEARCH_LAYERS = ("late", "audio", "visual", "fused")
+SEARCH_LAYERS = ("hybrid", "late", "audio", "visual", "fused", "text", "kw")
+TEXT_LAYERS = ("text", "kw")  # live in the `scene_text` collection (same point IDs)
 
 
 @dataclass
@@ -27,6 +28,7 @@ class Hit:
     chunk_path: str
     thumb_path: str
     parts: dict[str, float] = field(default_factory=dict)  # per-layer score/rank detail
+    id: str = ""
 
     @property
     def key(self) -> str:
@@ -56,23 +58,48 @@ def _filter(window: tuple[float, float] | None, channel: str | None) -> models.F
 
 def _hit(p, score: float = 0.0) -> Hit:
     pl = p.payload
-    return Hit(score, pl["channel"], pl["start_ts"], pl["end_ts"], pl["chunk_path"], pl["thumb_path"])
+    return Hit(score, pl["channel"], pl["start_ts"], pl["end_ts"], pl["chunk_path"], pl["thumb_path"], id=str(p.id))
 
 
-def _layer_search(vec, layer: str, limit: int, flt) -> list[Hit]:
+def _layer_search(vec, layer: str, limit: int, flt, text: str = "") -> list[Hit]:
+    coll = index.collection()
+    if layer in TEXT_LAYERS:
+        from pipeline import textlayer
+        coll = textlayer.collection()
+        if layer == "kw":
+            vec = textlayer.sparse_vector(text)
     with index.db() as q:
-        res = q.query_points(index.collection(), query=vec, using=layer, limit=limit,
+        if not q.collection_exists(coll):
+            return []
+        res = q.query_points(coll, query=vec, using=layer, limit=limit,
                              query_filter=flt, with_payload=True)
     return [_hit(p, p.score) for p in res.points]
 
 
+def hybrid(vec, text: str, k: int, flt) -> list[Hit]:
+    """Weighted cosine over audio/visual/text plus a small normalised keyword boost
+    (keyword scores are BM25-like, not comparable to cosine, so they only nudge)."""
+    h = cfg()["search"]["hybrid"]
+    hits = late_fusion(vec, max(k, cfg()["search"]["fusion"]["depth"]), flt,
+                       method="score", weights=h["weights"], query_text=text)
+    kw = _layer_search(None, "kw", cfg()["search"]["fusion"]["depth"], flt, text=text)
+    if kw and kw[0].score > 0:
+        top = kw[0].score
+        by_key = {x.key: x.score for x in kw}
+        for x in hits:
+            if x.key in by_key:
+                x.parts["kw"] = by_key[x.key]
+                x.score += h["kw_boost"] * by_key[x.key] / top
+    return sorted(hits, key=lambda x: -x.score)[:k]
+
+
 def late_fusion(vec, k: int, flt, method: str | None = None,
-                weights: dict[str, float] | None = None) -> list[Hit]:
+                weights: dict[str, float] | None = None, query_text: str = "") -> list[Hit]:
     f = cfg()["search"]["fusion"]
     method = method or f["method"]
     weights = weights or f["weights"]
     depth = max(k, f["depth"])
-    per_layer = {layer: _layer_search(vec, layer, depth, flt) for layer in weights}
+    per_layer = {layer: _layer_search(vec, layer, depth, flt, text=query_text) for layer in weights}
 
     merged: dict[str, Hit] = {}
     for layer, hits in per_layer.items():
@@ -84,7 +111,7 @@ def late_fusion(vec, k: int, flt, method: str | None = None,
         else:
             raise ValueError(f"unknown fusion method {method!r}")
         for h in hits:
-            m = merged.setdefault(h.key, Hit(0.0, h.channel, h.start_ts, h.end_ts, h.chunk_path, h.thumb_path))
+            m = merged.setdefault(h.key, Hit(0.0, h.channel, h.start_ts, h.end_ts, h.chunk_path, h.thumb_path, id=h.id))
             m.score += contrib[h.key]
             m.parts[layer] = h.score
     return sorted(merged.values(), key=lambda h: -h.score)[:k]
@@ -93,11 +120,15 @@ def late_fusion(vec, k: int, flt, method: str | None = None,
 def semantic_search(query: str, layer: str = "late", k: int = 10,
                     window: tuple[float, float] | None = None, channel: str | None = None,
                     vector: list[float] | None = None, **fusion_kw) -> list[Hit]:
-    vec = vector if vector is not None else embed_query_text(query)
     flt = _filter(window, channel)
+    if layer == "kw":
+        return _layer_search(None, "kw", k, flt, text=query)
+    vec = vector if vector is not None else embed_query_text(query)
     if layer == "late":
-        return late_fusion(vec, k, flt, **fusion_kw)
-    return _layer_search(vec, layer, k, flt)
+        return late_fusion(vec, k, flt, query_text=query, **fusion_kw)
+    if layer == "hybrid":
+        return hybrid(vec, query, k, flt)
+    return _layer_search(vec, layer, k, flt, text=query)
 
 
 def time_query(window: tuple[float, float], channel: str | None = None, limit: int = 1000) -> list[Hit]:
@@ -105,6 +136,15 @@ def time_query(window: tuple[float, float], channel: str | None = None, limit: i
         pts, _ = q.scroll(index.collection(), scroll_filter=_filter(window, channel),
                           limit=limit, with_payload=True)
     return sorted((_hit(p) for p in pts), key=lambda h: h.start_ts)
+
+
+def text_payloads(ids: list[str]) -> dict[str, dict]:
+    """Text-layer payload (summary, on-screen text, transcript) for the given point IDs."""
+    from pipeline import textlayer
+    with index.db() as q:
+        if not ids or not q.collection_exists(textlayer.collection()):
+            return {}
+        return {str(p.id): p.payload for p in q.retrieve(textlayer.collection(), ids, with_payload=True)}
 
 
 def merge_intervals(hits: list[Hit], gap_sec: float = 5.0) -> list[Evidence]:
@@ -123,7 +163,7 @@ def merge_intervals(hits: list[Hit], gap_sec: float = 5.0) -> list[Evidence]:
 
 
 def search(query: str = "", when: str = "", channel: str | None = None,
-           layer: str = "late", k: int = 10) -> tuple[list[Hit], tuple[float, float] | None]:
+           layer: str = "hybrid", k: int = 10) -> tuple[list[Hit], tuple[float, float] | None]:
     """One entry point for the three query kinds:
     meaning only, time only ("12 o'clock"), or both ("rain coverage yesterday evening")."""
     window = parse_window(when) if when.strip() else None

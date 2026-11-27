@@ -20,7 +20,7 @@ def main() -> None:
     ap.add_argument("query", nargs="?", default="")
     ap.add_argument("--when", default="")
     ap.add_argument("--channel")
-    ap.add_argument("--layer", default="late", choices=SEARCH_LAYERS)
+    ap.add_argument("--layer", default="hybrid", choices=SEARCH_LAYERS)
     ap.add_argument("-k", type=int, default=10)
     a = ap.parse_args()
 

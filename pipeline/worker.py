@@ -18,7 +18,7 @@ import logging
 import time
 from pathlib import Path
 
-from common import ROOT, fmt_ts, path
+from common import ROOT, cfg, fmt_ts, path
 from pipeline import index
 from pipeline.embed import embed_chunk
 from pipeline.preprocess import preprocess
@@ -45,6 +45,12 @@ def ingest_chunk(chunk: Path) -> None:
     vectors = embed_chunk(prep)
     index.upsert(channel, chunk.stem, start, end, vectors, _rel(chunk), _rel(prep.thumb))
     log.info("indexed %s/%s (%s, %.1f s)", channel, chunk.name, fmt_ts(start), prep.duration)
+    if cfg().get("text_layer", {}).get("enabled"):
+        from pipeline import textlayer
+        try:
+            textlayer.index_chunk(chunk)
+        except Exception:  # noqa: BLE001  scenes point is in; `python -m pipeline.textlayer` backfills
+            log.exception("text layer failed for %s", chunk.name)
 
 
 def finished_chunks(include_newest: bool = False, idle_sec: float = 60.0) -> list[Path]:

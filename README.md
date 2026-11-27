@@ -38,5 +38,10 @@ its folder, so every operation opens and closes the client and retries while
 another process holds the lock (`pipeline/index.py`). Set `qdrant.url` in
 `config.yaml` to use a Qdrant server instead.
 
-Default search is **late fusion**: weighted cosine over the `audio` and `visual`
-vectors (see `spike/RESULTS.md`). The pipeline review is in `docs/RESEARCH.md`.
+Default search is **hybrid**: weighted cosine over `audio`, `visual` and `text`, plus a
+small boost from keyword matches. The text layer (`python -m pipeline.textlayer` backfills
+it) is one Gemini Flash call per chunk returning the Tamil transcript, on-screen text,
+an English summary and entities. It is stored in the `scene_text` collection, which
+shares point IDs with `scenes`. Other layers: `late` (audio + visual), `audio`,
+`visual`, `fused`, `text`, `kw`. Results are in `spike/RESULTS.md`; the pipeline
+review is in `docs/RESEARCH.md`.

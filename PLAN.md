@@ -164,6 +164,7 @@ Deployment, auth, multi-user access, retention policies, several simultaneous ch
   1. A per-chunk text artifact from Gemini Flash (Tamil transcript, on-screen text, summary), stored as a `text` vector and a sparse BM25 vector.
   2. A reranker over the top 20 (bge-reranker-v2-m3 or Gemini Flash).
   3. The evaluation compares audio + visual against audio + visual + text + rerank.
+- **Text layer built (27 Nov).** `scene_text` collection with a `text` vector and a `kw` keyword vector. Default search is now `hybrid`. On the spike, audio + text reaches R@1 0.88 and R@3 1.00. It costs about $0.39 per stream-hour.
 
 ## 10. References
 
