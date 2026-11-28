@@ -18,6 +18,7 @@ import time
 import yt_dlp
 
 from common import cfg, path
+from pipeline.preprocess import probe
 
 log = logging.getLogger("recorder")
 FFMPEG = os.environ.get("FFMPEG_BIN", "ffmpeg")
@@ -77,12 +78,43 @@ def record(duration: float | None = None) -> None:
         run_for = min(x for x in (remaining, refresh) if x is not None)
         log.info("recording %s -> %s for up to %.0f s", ch["name"], out_dir, run_for)
         started = time.time()
-        proc = subprocess.run(ffmpeg_cmd(hls, out_dir, chunk_sec, run_for))
+        proc = subprocess.Popen(ffmpeg_cmd(hls, out_dir, chunk_sec, run_for))
+        lost = watch_audio(proc, out_dir, started)
         ran = time.time() - started
-        if ran < run_for - 5:
+        if lost:
+            log.warning("audio stream lost after %.0f s; reconnecting", ran)
+        elif ran < run_for - 5:
             log.warning("ffmpeg exited early (code %s) after %.0f s; gap begins, reconnecting",
                         proc.returncode, ran)
             time.sleep(5)
+
+
+def watch_audio(proc: subprocess.Popen, out_dir, started: float, misses: int = 2) -> bool:
+    """Wait for ffmpeg. With separate video and audio inputs the audio map is
+    optional, so if only the audio connection drops ffmpeg keeps writing silent,
+    video-only chunks. Stop it (so the loop reconnects) once `misses` finished
+    chunks in a row have no audio. Returns True if it did."""
+    seen: set[str] = set()
+    silent = 0
+    while proc.poll() is None:
+        time.sleep(10)
+        done = sorted(p for p in out_dir.glob("*.mp4") if p.stat().st_mtime >= started)[:-1]  # last is open
+        for p in done:
+            if p.name in seen or p.stat().st_size == 0:
+                continue
+            seen.add(p.name)
+            try:
+                silent = 0 if probe(p)[1] else silent + 1
+            except Exception:  # noqa: BLE001
+                continue
+            if silent >= misses:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                return True
+    return False
 
 
 def main() -> None:

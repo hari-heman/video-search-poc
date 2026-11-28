@@ -216,8 +216,13 @@ else:
     by_hour: dict[int, list] = {}
     for h in hits:
         by_hour.setdefault(datetime.fromtimestamp(h.start_ts, TZ).hour, []).append(h)
-    for hour, hs in sorted(by_hour.items()):
-        with st.expander(f"{hour:02d}:00 – {len(hs)} chunks ({len(hs) * 30 // 60} min)"):
-            cols = st.columns(6)
-            for i, h in enumerate(hs):
-                thumb(cols[i % 6], h.thumb_path, hhmmss(h.start_ts))
+    if by_hour:
+        # One hour at a time: every thumbnail is read through the bucket mount, and a
+        # whole day (~500) takes 20 s+ to render.
+        hours = sorted(by_hour)
+        hour = st.segmented_control(
+            "Hour", hours, default=hours[-1],
+            format_func=lambda x: f"{x:02d}:00 · {len(by_hour[x]) * 30 // 60} min") or hours[-1]
+        cols = st.columns(6)
+        for i, h in enumerate(by_hour[hour]):
+            thumb(cols[i % 6], h.thumb_path, hhmmss(h.start_ts))
