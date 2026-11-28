@@ -85,7 +85,10 @@ def main() -> None:
     os.chdir(ROOT)
     g("run", "deploy", d["service"], "--source=.", f"--region={d['region']}",
       "--execution-environment=gen2", "--allow-unauthenticated", "--session-affinity",
-      f"--memory={d.get('memory', '2Gi')}", "--cpu=1", "--min-instances=0", "--max-instances=2",
+      f"--memory={d.get('memory', '2Gi')}", "--cpu=1", "--min-instances=0",
+      # Streamlit keeps media (thumbnails, clips) in one process's memory, so a
+      # second instance answers 404 for the first one's media: run exactly one.
+      "--max-instances=1",
       "--timeout=3600", "--concurrency=20",
       f"--add-volume=name=data,type=cloud-storage,bucket={d['bucket']}",
       "--add-volume-mount=volume=data,mount-path=/app/data",

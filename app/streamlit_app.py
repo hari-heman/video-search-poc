@@ -91,9 +91,12 @@ except Exception as e:  # noqa: BLE001
     st.error(f"Index unavailable: {e}")
     st.stop()
 
-tab_search, tab_ask, tab_timeline = st.tabs(["Search", "Ask", "Timeline"])
+# Not st.tabs: tabs run every page on each rerun, so Timeline's 360 thumbnails
+# would be re-registered (and earlier media dropped) on every search keystroke.
+page = st.segmented_control("Page", ["Search", "Ask", "Timeline"], default="Search",
+                            label_visibility="collapsed") or "Search"
 
-with tab_search:
+if page == "Search":
     c1, c2, c3, c4, c5 = st.columns([4, 3, 1, 1, 1])
     query = c1.text_input("What (Tamil or English)", placeholder="மழை நிவாரணம் / court verdict on temple lamp")
     when = c2.text_input("When (optional)", placeholder="12 o'clock · yesterday evening · 2:30 pm")
@@ -118,9 +121,13 @@ with tab_search:
         window = parse_window(when) if when.strip() else None
         if when.strip() and window is None:
             st.warning(f"Couldn't parse the time {when!r}")
-        with st.spinner("Embedding the query file…"):
-            hits, used = media_search(src, int(k), window,
-                                      layer=None if side in (None, "visual + audio") else side)
+        key = (up.file_id, int(k), window, side)  # don't re-embed the file on every rerun
+        if st.session_state.get("media_key") != key:
+            with st.spinner("Embedding the query file…"):
+                st.session_state.media_result = media_search(
+                    src, int(k), window, layer=None if side in (None, "visual + audio") else side)
+            st.session_state.media_key = key
+        hits, used = st.session_state.media_result
         m2.caption(f"{kind} query · layers: {', '.join(used)} · no rerank (needs a text query)"
                    + (f" · window {fmt_ts(window[0])} → {fmt_ts(window[1])}" if window else ""))
         if not hits:
@@ -138,7 +145,7 @@ with tab_search:
         evs = merge_intervals(hits) if query.strip() else merge_intervals(hits, gap_sec=1e9)
         show_evidence(evs, scored=bool(query.strip()))
 
-with tab_ask:
+elif page == "Ask":
     st.caption("A grounded answer from the recording: retrieves clips (hybrid + rerank), "
                "answers only from them, and cites each claim as [n].")
     with st.form("ask"):
@@ -173,7 +180,7 @@ with tab_ask:
         if others:
             st.caption("Also retrieved, not cited: " + " · ".join(others))
 
-with tab_timeline:
+else:
     day = st.date_input("Day", datetime.now(TZ).date())
     start = datetime(day.year, day.month, day.day, tzinfo=TZ)
     hits = time_query((start.timestamp(), (start + timedelta(days=1)).timestamp()))
