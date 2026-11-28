@@ -31,6 +31,7 @@ python -m spike.run_spike
 | `python -m pipeline.worker [--once]` | live: preprocess → embed (fused/visual/audio) → Qdrant |
 | `python -m search.cli "query" --when "12 o'clock" [--layer late]` | CLI search (meaning, time, or both) |
 | `python -m search.cli --file clip.mp4` | search by an image, audio or video clip (`search/media.py`) |
+| `python -m search.ask "question" [--when "3:00 pm"] [--video]` | grounded answer citing clips as [n] (`search/ask.py`; also the UI's Ask tab) |
 | `streamlit run app/streamlit_app.py` | search UI: evidence clips start at the best hit; day timeline |
 | `streamlit run eval/label_app.py --server.port 8502` | label eval queries: write a query, find candidate chunks (pooled audio/text/kw/visual hits, or browse by hour), watch, tick, save to `eval/queries.jsonl` |
 | `python -m eval.run_eval` | Recall@1/5/10 per layer |

@@ -63,3 +63,10 @@ display_tz: Asia/Kolkata
 
 ask:
   model: gemini-3.8-flash
+  thinking_level: LOW
+  k: 8                    # sources retrieved (hybrid + rerank)
+  min_rerank: 3           # drop sources the reranker scored below this
+  window_samples: 6       # with a time window, also add this many evenly spaced chunks
+  with_video: false       # default; --video / UI checkbox attaches the top clips
+  video_clips: 3
+  media_resolution: MEDIA_RESOLUTION_LOW

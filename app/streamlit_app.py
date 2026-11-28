@@ -16,6 +16,7 @@ import streamlit as st  # noqa: E402
 
 from common import cfg, fmt_ts  # noqa: E402
 from pipeline import index  # noqa: E402
+from search.ask import ask  # noqa: E402
 from search.evidence import clip_for  # noqa: E402
 from search.media import MEDIA_EXT, media_search, modality, save_upload  # noqa: E402
 from search.search import SEARCH_LAYERS, merge_intervals, search, text_payloads, time_query  # noqa: E402
@@ -60,7 +61,7 @@ except Exception as e:  # noqa: BLE001
     st.error(f"Index unavailable: {e}")
     st.stop()
 
-tab_search, tab_timeline = st.tabs(["Search", "Timeline"])
+tab_search, tab_ask, tab_timeline = st.tabs(["Search", "Ask", "Timeline"])
 
 with tab_search:
     c1, c2, c3, c4, c5 = st.columns([4, 3, 1, 1, 1])
@@ -106,6 +107,41 @@ with tab_search:
             st.info("No results.")
         evs = merge_intervals(hits) if query.strip() else merge_intervals(hits, gap_sec=1e9)
         show_evidence(evs, scored=bool(query.strip()))
+
+with tab_ask:
+    st.caption("A grounded answer from the recording: retrieves clips (hybrid + rerank), "
+               "answers only from them, and cites each claim as [n].")
+    with st.form("ask"):
+        a1, a2, a3 = st.columns([5, 3, 1])
+        question = a1.text_input("Question (Tamil or English)",
+                                 placeholder="What did the court say about the collector? / விஜய் என்ன சொன்னார்?")
+        ask_when = a2.text_input("When (optional)", placeholder="3:00 pm · this afternoon")
+        with_video = a3.checkbox("Clips", help="Also attach the top 3 clips, so the answer can use what is "
+                                               "shown (slower, ~3x the tokens)")
+        asked = st.form_submit_button("Ask", type="primary")
+    if asked and question.strip():
+        with st.spinner("Retrieving clips and answering…"):
+            st.session_state.ask_result = ask(question, ask_when, with_video=with_video)
+    r = st.session_state.get("ask_result")
+    if r:
+        if r.window:
+            st.caption(f"Window: {fmt_ts(r.window[0])} → {fmt_ts(r.window[1])}")
+        (st.success if r.answered else st.warning)(r.answer)
+        st.caption(f"{len(r.sources)} sources · {r.usage.get('latency_s', '-')} s · "
+                   f"{r.usage.get('input_tokens', 0)} in / {r.usage.get('output_tokens', 0)} out tokens"
+                   + (f" · {r.usage['video_clips']} clips attached" if r.usage.get("video_clips") else ""))
+        src_texts = text_payloads([h.id for h in r.cited_hits()])
+        for i, h in enumerate(r.sources, 1):
+            if i not in r.cited:
+                continue
+            with st.container(border=True):
+                c, d = st.columns([1, 2])
+                c.markdown(f"**[{i}] {fmt_ts(h.start_ts)}**")
+                c.markdown(f"_{src_texts.get(h.id, {}).get('summary_en', '')}_")
+                d.video(str(ROOT / h.chunk_path))
+        others = [f"[{i}] {hhmmss(h.start_ts)}" for i, h in enumerate(r.sources, 1) if i not in r.cited]
+        if others:
+            st.caption("Also retrieved, not cited: " + " · ".join(others))
 
 with tab_timeline:
     day = st.date_input("Day", datetime.now(TZ).date())

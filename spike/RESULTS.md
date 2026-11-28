@@ -102,6 +102,22 @@ Test: "find where this aired". 12 chunks spread over the 2 h recording, each que
 - **Audio misses fall on music and crowd noise.** Over an hour of the recording is one event (Vijay honouring students), and a 10 s query with no speech matches other chunks with the same music.
 - **A single frame finds similar scenes, not the exact moment.** Near-identical event shots recur throughout the hour, and each chunk's `visual` vector aggregates 6 frames. That's expected from semantic embeddings, which are not fingerprinting. Use images for "scenes like this" queries.
 
+## Follow-up: Ask (`search/ask.py`)
+
+Ask retrieves the top 8 clips with hybrid search and rerank, and drops any the reranker scored below 3. When the question has a time window, it also adds 6 clips spaced evenly across the window, so a question like "what happened at 3 pm" sees more than the top story. One Gemini 3.8 Flash call then answers using only those clips' text artifacts, cites each claim as [n], and replies in the language of the question. With `--video` (or the UI's "Clips" box), the top 3 clips are also attached at low resolution, so the answer can use what is shown.
+
+| Question | Result | Latency | Tokens in/out |
+|---|---|---|---|
+| What did the Supreme Court say in the lamp contempt case? (en) | correct, 4 cited clips, English | 3.7 s | 4.0k / 0.2k |
+| விஜய் மாணவர்களுக்கு என்ன சொன்னார்? (ta) | Tamil answer; says the full speech isn't in the clips and quotes what is | 3.4 s | 2.2k / 0.2k |
+| What happened on the channel? `--when "3:00 pm"` | both stories, each with its time span (court until 14:53, Vijay event from 15:08) | 3.0 s | 4.3k / 0.2k |
+| What was the India vs Australia cricket score? | `answered=false`, says what the clips cover instead, cites nothing | 2.5 s | 0.8k / 0.1k |
+| What colour shawl did Vijay give the students? `--video` | pink, yellow and green, from the attached clips (pink checked by eye) | 10.3 s | 9.8k / 0.1k |
+
+- **Cost:** about $0.004 per question from text, or about $0.008 with clips, on top of about $0.0035 for the rerank.
+- **Citations map to playable clips.** The UI shows each cited clip with its summary and lists the clips that were retrieved but not cited.
+- No labelled evaluation yet. These are spot checks.
+
 ## Caveats
 
 - 8 queries, one story, one channel. The 30-query evaluation will tell whether this holds up.
