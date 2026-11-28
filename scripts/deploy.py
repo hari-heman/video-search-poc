@@ -85,7 +85,8 @@ def main() -> None:
     os.chdir(ROOT)
     g("run", "deploy", d["service"], "--source=.", f"--region={d['region']}",
       "--execution-environment=gen2", "--allow-unauthenticated", "--session-affinity",
-      f"--memory={d.get('memory', '2Gi')}", "--cpu=1", "--min-instances=0",
+      f"--memory={d.get('memory', '2Gi')}", "--cpu=1", # One warm instance: no 10-20 s cold start when someone opens the demo.
+      "--min-instances=1",
       # Streamlit keeps media (thumbnails, clips) in one process's memory, so a
       # second instance answers 404 for the first one's media: run exactly one.
       "--max-instances=1",

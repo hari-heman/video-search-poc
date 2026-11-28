@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import streamlit as st  # noqa: E402
+import streamlit.components.v1 as components  # noqa: E402
 
 from common import cfg, fmt_ts  # noqa: E402
 from pipeline import index  # noqa: E402
@@ -28,23 +29,49 @@ TZ = ZoneInfo(cfg().get("display_tz", "Asia/Kolkata"))
 st.set_page_config(page_title="Live TV search", layout="wide")
 
 
+AUTH_COOKIE = "vsp_auth"
+
+
+def _auth_token(password: str) -> str:
+    # Derived from the password, so changing APP_PASSWORD signs everyone out.
+    return hmac.new(password.encode(), b"vsp-session-v1", "sha256").hexdigest()
+
+
 def require_password() -> None:
-    """Shared-password gate, on only when APP_PASSWORD is set (Cloud Run, from Secret Manager)."""
+    """Shared-password gate, on only when APP_PASSWORD is set (Cloud Run, from Secret Manager).
+
+    A sign-in also sets a 7-day cookie: Cloud Run closes the websocket after the
+    request timeout (and on every restart or deploy), and the reconnect starts a
+    new Streamlit session, which would otherwise ask for the password again.
+    """
     want = os.environ.get("APP_PASSWORD")
     if not want or st.session_state.get("authed"):
+        return
+    token = _auth_token(want)
+    if hmac.compare_digest(st.context.cookies.get(AUTH_COOKIE, "").encode(), token.encode()):
+        st.session_state.authed = True
         return
     with st.form("login"):
         pw = st.text_input("Password", type="password")
         ok = st.form_submit_button("Enter")
     if ok and hmac.compare_digest(pw.encode(), want.encode()):
         st.session_state.authed = True
+        st.session_state.set_auth_cookie = token
         st.rerun()
     if ok:
         st.error("Wrong password")
     st.stop()
 
 
+def set_auth_cookie() -> None:
+    token = st.session_state.pop("set_auth_cookie", None)
+    if token:  # the component iframe is same-origin, so it can set the app's cookie
+        components.html(f"<script>parent.document.cookie = '{AUTH_COOKIE}={token}; "
+                        f"max-age=604800; path=/; secure; samesite=strict';</script>", height=0)
+
+
 require_password()
+set_auth_cookie()
 
 
 def hhmmss(ts: float) -> str:
