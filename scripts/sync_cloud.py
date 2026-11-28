@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -24,11 +23,15 @@ from qdrant_client import QdrantClient, models
 
 from common import ROOT, cfg
 from pipeline import index
+from scripts.gcloud import gcloud_cmd
 
 COLLECTIONS = (cfg()["qdrant"]["collection"], cfg()["text_layer"]["collection"])
 INDEXED = {"start_ts": models.PayloadSchemaType.FLOAT, "end_ts": models.PayloadSchemaType.FLOAT,
            "channel": models.PayloadSchemaType.KEYWORD}
-MEDIA_EXCLUDE = r".*/frames/.*|.*audio\.mp3$|derived/queries/.*|derived/clips/.*|.*\.txt$"
+# Matched against the relative path, which uses backslashes on Windows; passed as
+# rsync's comma-separated regex list.
+MEDIA_EXCLUDE = (r".*[/\\]frames[/\\].*", r".*audio\.mp3$", r"derived[/\\]queries[/\\].*",
+                 r"derived[/\\]clips[/\\].*", r".*\.txt$")
 
 
 def cloud() -> QdrantClient:
@@ -82,12 +85,9 @@ def sync_qdrant(everything: bool) -> None:
 
 
 def sync_media() -> None:
-    gcloud = shutil.which("gcloud") or shutil.which("gcloud.cmd")
-    if not gcloud:
-        raise SystemExit("gcloud not found")
     d = cfg()["deploy"]
-    subprocess.run([gcloud, "storage", "rsync", "-r", str(ROOT / "data"), f"gs://{d['bucket']}",
-                    f"--exclude={MEDIA_EXCLUDE}", f"--project={d['project']}"], check=True)
+    subprocess.run([*gcloud_cmd(), "storage", "rsync", "-r", str(ROOT / "data"), f"gs://{d['bucket']}",
+                    f"--exclude={','.join(MEDIA_EXCLUDE)}", f"--project={d['project']}"], check=True)
 
 
 def main() -> None:

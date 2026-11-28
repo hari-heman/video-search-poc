@@ -16,13 +16,12 @@ from __future__ import annotations
 import argparse
 import os
 import secrets
-import shutil
 import subprocess
 import sys
 
 from common import ROOT, cfg
+from scripts.gcloud import gcloud_cmd
 
-GCLOUD = shutil.which("gcloud") or shutil.which("gcloud.cmd") or "gcloud"
 SECRETS = {"GEMINI_API_KEY": "vsp-gemini-api-key", "QDRANT_API_KEY": "vsp-qdrant-api-key",
            "APP_PASSWORD": "vsp-app-password"}
 SOURCE_ENV = {"GEMINI_API_KEY": "GEMINI_API_KEY", "QDRANT_API_KEY": "QDRANT_CLOUD_API_KEY",
@@ -31,7 +30,7 @@ SOURCE_ENV = {"GEMINI_API_KEY": "GEMINI_API_KEY", "QDRANT_API_KEY": "QDRANT_CLOU
 
 def g(*args: str, data: str | None = None, check: bool = True, quiet: bool = False) -> subprocess.CompletedProcess:
     d = cfg()["deploy"]
-    cmd = [GCLOUD, *args, f"--project={d['project']}"]
+    cmd = [*gcloud_cmd(), *args, f"--project={d['project']}"]
     if not quiet:
         print(">", " ".join(args[:4]), "...")
     return subprocess.run(cmd, input=data.encode() if data is not None else None, check=check,
