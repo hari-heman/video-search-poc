@@ -56,9 +56,22 @@ def _filter(window: tuple[float, float] | None, channel: str | None) -> models.F
     return models.Filter(must=must) if must else None
 
 
+HIT_FIELDS = ["channel", "start_ts", "end_ts", "chunk_path", "thumb_path"]  # not transcripts
+
+
 def _hit(p, score: float = 0.0) -> Hit:
     pl = p.payload
     return Hit(score, pl["channel"], pl["start_ts"], pl["end_ts"], pl["chunk_path"], pl["thumb_path"], id=str(p.id))
+
+
+_EXISTING: set[str] = set()
+
+
+def _exists(q, coll: str) -> bool:
+    """collection_exists, remembered once true (a round trip each time on a remote server)."""
+    if coll not in _EXISTING and q.collection_exists(coll):
+        _EXISTING.add(coll)
+    return coll in _EXISTING
 
 
 def _layer_search(vec, layer: str, limit: int, flt, text: str = "") -> list[Hit]:
@@ -69,10 +82,10 @@ def _layer_search(vec, layer: str, limit: int, flt, text: str = "") -> list[Hit]
         if layer == "kw":
             vec = textlayer.sparse_vector(text)
     with index.db() as q:
-        if not q.collection_exists(coll):
+        if not _exists(q, coll):
             return []
         res = q.query_points(coll, query=vec, using=layer, limit=limit,
-                             query_filter=flt, with_payload=True)
+                             query_filter=flt, with_payload=HIT_FIELDS)
     return [_hit(p, p.score) for p in res.points]
 
 
@@ -142,7 +155,7 @@ def text_payloads(ids: list[str]) -> dict[str, dict]:
     """Text-layer payload (summary, on-screen text, transcript) for the given point IDs."""
     from pipeline import textlayer
     with index.db() as q:
-        if not ids or not q.collection_exists(textlayer.collection()):
+        if not ids or not _exists(q, textlayer.collection()):
             return {}
         return {str(p.id): p.payload for p in q.retrieve(textlayer.collection(), ids, with_payload=True)}
 

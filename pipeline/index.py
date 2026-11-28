@@ -33,11 +33,18 @@ def qdrant_url() -> str | None:
     return os.environ.get("QDRANT_URL") or cfg()["qdrant"].get("url")
 
 
+_server: QdrantClient | None = None
+
+
 @contextmanager
 def db(timeout_sec: float = 60.0) -> Iterator[QdrantClient]:
     url = qdrant_url()
-    if url:
-        c = QdrantClient(url=url, api_key=os.environ.get("QDRANT_API_KEY") or None, timeout=30)
+    if url:  # a server has no lock: keep one client (and its connection) for the process
+        global _server
+        if _server is None:
+            _server = QdrantClient(url=url, api_key=os.environ.get("QDRANT_API_KEY") or None, timeout=30)
+        yield _server
+        return
     else:
         deadline = time.time() + timeout_sec
         while True:
