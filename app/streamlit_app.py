@@ -51,6 +51,15 @@ def hhmmss(ts: float) -> str:
     return datetime.fromtimestamp(ts, TZ).strftime("%H:%M:%S")
 
 
+def thumb(where, rel: str, caption: str | None = None) -> None:
+    """A chunk thumbnail, or a placeholder if its file isn't there (e.g. not synced yet)."""
+    p = ROOT / rel
+    if p.exists():
+        where.image(str(p), caption=caption)
+    else:
+        where.caption(f"{caption or ''} · thumbnail not available")
+
+
 def show_evidence(evs, scored: bool) -> None:
     texts = text_payloads([h.id for ev in evs for h in ev.hits])
     for ev in evs:
@@ -59,7 +68,7 @@ def show_evidence(evs, scored: bool) -> None:
         offset = sum(h.end_ts - h.start_ts for h in chunks[:chunks.index(best)])  # in the concat clip
         with st.container(border=True):
             a, b = st.columns([1, 2])
-            a.image(str(ROOT / best.thumb_path))
+            thumb(a, best.thumb_path)
             dur = ev.end_ts - ev.start_ts
             a.markdown(f"**{fmt_ts(best.start_ts)}**  \ninterval {hhmmss(ev.start_ts)}–{hhmmss(ev.end_ts)} "
                        f"({dur:.0f} s, {len(ev.hits)} chunk{'s' * (len(ev.hits) > 1)})  \n{ev.channel}"
@@ -177,4 +186,4 @@ with tab_timeline:
         with st.expander(f"{hour:02d}:00 – {len(hs)} chunks ({len(hs) * 30 // 60} min)"):
             cols = st.columns(6)
             for i, h in enumerate(hs):
-                cols[i % 6].image(str(ROOT / h.thumb_path), caption=hhmmss(h.start_ts))
+                thumb(cols[i % 6], h.thumb_path, hhmmss(h.start_ts))

@@ -9,7 +9,8 @@
 
     python -m scripts.sync_cloud [--all] [--no-media] [--loop 300]
 
-Media goes first, so the app never lists a chunk whose video isn't in the bucket.
+Media goes first, and only points whose files existed when the rsync started are
+pushed, so the app never lists a chunk whose video isn't in the bucket.
 """
 from __future__ import annotations
 
@@ -65,12 +66,28 @@ def cloud_ids(c: QdrantClient, name: str) -> set[str]:
             return out
 
 
-def sync_qdrant(everything: bool) -> None:
+def media_uploaded(payload: dict, since: float | None) -> bool:
+    """True when the point's video and thumbnail existed when the media rsync started,
+    so the rsync uploaded them. Points indexed during the rsync wait for the next run."""
+    if since is None:
+        return True
+    for key in ("chunk_path", "thumb_path"):
+        rel = (payload or {}).get(key)
+        if rel and not ((f := ROOT / rel).exists() and f.stat().st_mtime < since):
+            return False
+    return True
+
+
+def sync_qdrant(everything: bool, media_since: float | None = None) -> None:
     c = cloud()
     for name in COLLECTIONS:
         info, pts = local_points(name, cloud_ids(c, name), everything)
         if info is None:
             continue
+        held = [p for p in pts if not media_uploaded(p.payload, media_since)]
+        if held:
+            print(f"{name}: holding {len(held)} points until their media is uploaded")
+            pts = [p for p in pts if media_uploaded(p.payload, media_since)]
         if not c.collection_exists(name):
             c.create_collection(name, vectors_config=info.config.params.vectors,
                                 sparse_vectors_config=info.config.params.sparse_vectors)
@@ -99,9 +116,11 @@ def main() -> None:
     ap.add_argument("--loop", type=int, metavar="SEC", help="repeat every SEC seconds")
     a = ap.parse_args()
     while True:
+        since = None
         if not a.no_media:
+            since = time.time()
             sync_media()
-        sync_qdrant(a.all)
+        sync_qdrant(a.all, since)
         if not a.loop:
             return
         time.sleep(a.loop)
