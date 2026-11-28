@@ -4,10 +4,12 @@ Local mode takes an exclusive lock on the storage folder, so the worker and the
 UI can't both hold a client. Every operation goes through `db()`, which opens
 the client, does the work and closes it, retrying while the other process holds
 the lock. Fine at POC scale (thousands of points); the same code works against
-a Qdrant server by setting qdrant.url in config.yaml.
+a Qdrant server by setting QDRANT_URL (+ QDRANT_API_KEY)
+or qdrant.url in config.yaml.
 """
 from __future__ import annotations
 
+import os
 import time
 import uuid
 from contextlib import contextmanager
@@ -26,11 +28,16 @@ def _storage() -> str:
     return str(p if p.is_absolute() else ROOT / p)
 
 
+def qdrant_url() -> str | None:
+    """QDRANT_URL (env, e.g. a Qdrant Cloud cluster) wins over qdrant.url in config.yaml."""
+    return os.environ.get("QDRANT_URL") or cfg()["qdrant"].get("url")
+
+
 @contextmanager
 def db(timeout_sec: float = 60.0) -> Iterator[QdrantClient]:
-    url = cfg()["qdrant"].get("url")
+    url = qdrant_url()
     if url:
-        c = QdrantClient(url=url)
+        c = QdrantClient(url=url, api_key=os.environ.get("QDRANT_API_KEY") or None, timeout=30)
     else:
         deadline = time.time() + timeout_sec
         while True:
@@ -59,7 +66,7 @@ def ensure_collection(layers: tuple[str, ...] = LAYERS) -> None:
         q.create_collection(name, vectors_config={
             layer: models.VectorParams(size=dims, distance=models.Distance.COSINE) for layer in layers
         })
-        if cfg()["qdrant"].get("url"):  # payload indexes are a no-op in local mode
+        if qdrant_url():  # payload indexes are a no-op in local mode
             q.create_payload_index(name, "start_ts", models.PayloadSchemaType.FLOAT)
             q.create_payload_index(name, "channel", models.PayloadSchemaType.KEYWORD)
 

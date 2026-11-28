@@ -15,7 +15,7 @@ def clip_for(ev: Evidence) -> Path:
     chunks = [ROOT / h.chunk_path for h in sorted(ev.hits, key=lambda h: h.start_ts)]
     if len(chunks) == 1:
         return chunks[0]
-    out = path("derived") / "clips" / f"{ev.channel}_{chunks[0].stem}_{chunks[-1].stem}.mp4"
+    out = path("scratch") / "clips" / f"{ev.channel}_{chunks[0].stem}_{chunks[-1].stem}.mp4"
     if out.exists():
         return out
     out.parent.mkdir(parents=True, exist_ok=True)

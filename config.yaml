@@ -26,12 +26,13 @@ embedding:
   min_interval_sec: 1.0     # simple client-side throttle between calls
 
 qdrant:
-  path: qdrant_data
+  path: qdrant_data        # local mode; QDRANT_URL + QDRANT_API_KEY in the env switch to a server
   collection: scenes
 
 paths:
   chunks: data/chunks
   derived: data/derived     # frames/, audio/, thumbs/ per chunk
+  scratch: data/derived     # generated clips (concat of adjacent chunks); /tmp on Cloud Run
 
 text_layer:
   enabled: true             # worker also runs the text layer for new chunks
@@ -70,3 +71,10 @@ ask:
   with_video: false       # default; --video / UI checkbox attaches the top clips
   video_clips: 3
   media_resolution: MEDIA_RESOLUTION_LOW
+
+deploy:                   # python -m scripts.deploy / scripts.sync_cloud
+  project: grahambellv2
+  region: asia-south1     # Mumbai
+  service: video-search-poc
+  bucket: grahambellv2-video-search-media
+  memory: 2Gi

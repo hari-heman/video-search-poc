@@ -24,7 +24,9 @@ def cfg() -> dict:
 
 
 def path(key: str) -> Path:
-    p = Path(cfg()["paths"][key])
+    """A configured data path. VSP_<KEY> in the environment overrides it (e.g. VSP_SCRATCH=/tmp/vsp
+    on Cloud Run, where data/ is a GCS bucket mount)."""
+    p = Path(os.environ.get(f"VSP_{key.upper()}") or cfg()["paths"][key])
     return p if p.is_absolute() else ROOT / p
 
 

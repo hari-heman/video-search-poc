@@ -38,10 +38,11 @@ def _ff(args: list[str]) -> None:
     subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", *args], check=True)
 
 
-def preprocess(chunk: Path, force: bool = False) -> Prepared:
+def preprocess(chunk: Path, force: bool = False, out: Path | None = None) -> Prepared:
+    """Frames, audio and thumb go to `out` (default derived/<channel>/<stem>/)."""
     p = cfg()["preprocess"]
     n = p["frames_per_chunk"]
-    out = path("derived") / chunk.parent.name / chunk.stem
+    out = out or path("derived") / chunk.parent.name / chunk.stem
     frames_dir = out / "frames"
     audio = out / "audio.mp3"
     thumb = out / "thumb.jpg"

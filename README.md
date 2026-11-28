@@ -49,3 +49,19 @@ shares point IDs with `scenes`. Other layers: `late` (audio + visual), `audio`,
 `visual`, `fused`, `text`, `kw`. By default the top 20 are **reranked** by one Gemini
 Flash call (about 4–5 s per search). Turn it off with the UI checkbox or `--no-rerank`. Results are in `spike/RESULTS.md`; the pipeline
 review is in `docs/RESEARCH.md`.
+
+## Cloud demo (Cloud Run + Qdrant Cloud)
+
+Branches: `dev` for development, `main` is what's deployed.
+
+Recording and indexing stay on the capture PC. The cloud runs only the search UI:
+Cloud Run (`Dockerfile`, a shared-password gate from `APP_PASSWORD`), media from a
+GCS bucket mounted at `/app/data`, vectors in Qdrant Cloud. Settings: `deploy:` in
+`config.yaml`.
+
+```powershell
+gcloud auth login
+# .env: QDRANT_CLOUD_URL, QDRANT_CLOUD_API_KEY (see .env.example)
+python -m scripts.deploy          # APIs, bucket, secrets, IAM, build + deploy; re-run to ship
+python -m scripts.sync_cloud      # push new chunk videos/thumbs, then new vectors (--loop 300 to keep it live)
+```

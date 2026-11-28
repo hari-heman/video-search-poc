@@ -1,0 +1,16 @@
+# Uploaded to Cloud Build: code only. Never secrets, recordings or the local vector store.
+.env
+.env.*
+.git/
+.gitignore
+.venv/
+venv/
+.claude/
+data/
+qdrant_data/
+spike/
+eval/
+docs/
+*.log
+__pycache__/
+*.pyc

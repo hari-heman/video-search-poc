@@ -36,8 +36,8 @@ def modality(src: Path) -> str:
 
 
 def save_upload(name: str, data: bytes) -> Path:
-    """Store an uploaded query under data/derived/queries/, named by content hash."""
-    d = path("derived") / "queries"
+    """Store an uploaded query under <scratch>/queries/, named by content hash."""
+    d = path("scratch") / "queries"
     d.mkdir(parents=True, exist_ok=True)
     p = d / f"{hashlib.sha1(data).hexdigest()[:16]}{Path(name).suffix.lower()}"
     if not p.exists():
@@ -50,7 +50,7 @@ def query_vectors(src: Path) -> dict[str, list[float]]:
     """Per-layer query vectors for a media file: {'visual': ...} and/or {'audio': ...}."""
     kind = modality(src)
     pp = cfg()["preprocess"]
-    work = path("derived") / "queries" / f"{src.stem}_{hashlib.sha1(src.read_bytes()).hexdigest()[:8]}"
+    work = path("scratch") / "queries" / f"{src.stem}_{hashlib.sha1(src.read_bytes()).hexdigest()[:8]}"
     work.mkdir(parents=True, exist_ok=True)
 
     if kind == "image":
@@ -66,11 +66,10 @@ def query_vectors(src: Path) -> dict[str, list[float]]:
                  "-b:a", pp["audio_bitrate"], str(mp3)])
         return {"audio": embed_query_files([mp3], "audio/mp3")}
 
-    # preprocess() writes to derived/<parent dir name>/<stem>/, i.e. into `work`
-    clip = work.parent / f"{work.name}{src.suffix.lower()}"
+    clip = work / f"clip{src.suffix.lower()}"
     if not clip.exists():
         _ff(["-i", str(src), "-t", str(MAX_SEC), "-c", "copy", str(clip)])
-    prep = preprocess(clip)
+    prep = preprocess(clip, out=work)
     vecs = {"visual": embed_query_files(prep.frames, "image/jpeg")}
     if prep.audio is not None:
         vecs["audio"] = embed_query_files([prep.audio], "audio/mp3")

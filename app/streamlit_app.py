@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+import hmac
+import os
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -24,6 +26,25 @@ from search.timeparse import parse_window  # noqa: E402
 
 TZ = ZoneInfo(cfg().get("display_tz", "Asia/Kolkata"))
 st.set_page_config(page_title="Live TV search", layout="wide")
+
+
+def require_password() -> None:
+    """Shared-password gate, on only when APP_PASSWORD is set (Cloud Run, from Secret Manager)."""
+    want = os.environ.get("APP_PASSWORD")
+    if not want or st.session_state.get("authed"):
+        return
+    with st.form("login"):
+        pw = st.text_input("Password", type="password")
+        ok = st.form_submit_button("Enter")
+    if ok and hmac.compare_digest(pw.encode(), want.encode()):
+        st.session_state.authed = True
+        st.rerun()
+    if ok:
+        st.error("Wrong password")
+    st.stop()
+
+
+require_password()
 
 
 def hhmmss(ts: float) -> str:
